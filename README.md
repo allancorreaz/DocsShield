@@ -10,6 +10,13 @@ DocsShield is being built as a **defensive inspection layer** between document s
 
 > **Current status: pre-alpha.** The first PDF inspection foundation is under development. The project is not production-ready, does not guarantee that a document is safe, and must not be used as the sole basis for legal, financial, medical, employment, or other high-impact decisions.
 
+## Web app
+
+A web interface (in Portuguese) lives in `public/` and is served together with the API on Vercel
+(`api/index.py`, `vercel.json`). It accepts PDF and DOCX up to 4 MB, using `POST /v1/scans`.
+
+Desenvolvido por [Allan Correa](https://www.contatoallancorrea.com.br) - [CTRL+3](https://ctrl3.com.br)
+
 ---
 
 ## Contents

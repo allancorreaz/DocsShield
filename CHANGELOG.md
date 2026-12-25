@@ -4,6 +4,13 @@ All notable changes to DocsShield will be documented here.
 
 The project is in pre-alpha. Version tags and GitHub releases will be created only after the corresponding functionality has been implemented and validated.
 
+## 0.3.0 - 2026-12-25
+
+- Web interface and Vercel deployment.
+- DOCX analyzer (hidden, light and tiny runs, invisible characters, AI-directed phrases).
+- PDF: invisible render mode, instructions split across lines, common Portuguese word order.
+- Fixed: saturated colors such as red were reported as very light text.
+
 ## Unreleased
 
 ### Added

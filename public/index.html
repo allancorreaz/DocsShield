@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171717">
+<title>DocsShield — verifique documentos antes de enviar para uma IA</title>
+<meta name="description" content="Encontra texto oculto, letras invisíveis e instruções para IA em PDF e DOCX.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/theme.css">
+<style>.drop{display:block;border:1px dashed var(--line);border-radius:6px;padding:40px 16px;text-align:center;cursor:pointer;line-height:1.9;overflow-wrap:anywhere}.drop.over{border-color:var(--accent);background:var(--sand)}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid var(--accent)}</style>
+</head>
+<body>
+<header class="topbar"><div class="shell"><a class="wordmark" href="/"><span>&lt;</span>docs/shield<span>&gt;</span></a><a class="mono" style="font-size:11px" href="https://github.com/allancorreaz/DocsShield" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></header>
+<main class="shell">
+  <p class="eyebrow">segurança de documentos</p>
+  <h1>Veja o que está escondido no documento.</h1>
+  <p class="lead">Antes de enviar um arquivo para uma IA, procure texto branco ou invisível, fonte minúscula, caracteres ocultos e instruções escritas para a máquina.</p>
+  <div class="grid">
+    <section class="card">
+      <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx"><strong id="name">Arraste um PDF ou DOCX ou clique para escolher</strong><br><span class="note">até 4 MB</span></label>
+      <div class="row"><button class="btn" id="go" disabled>Analisar documento</button><button class="btn ghost" id="save" hidden>Baixar relatório (JSON)</button></div>
+      <p class="note">O arquivo é processado em memória pelo servidor e não é armazenado. Um resultado sem alertas não garante que o documento é seguro: imagens e texto dentro de imagens (OCR) não são analisados.</p>
+    </section>
+    <section class="card" aria-live="polite"><p class="eyebrow">resultado</p><div id="out"><p class="note">Nenhum documento analisado.</p></div></section>
+  </div>
+</main>
+<footer class="footer"><div class="shell"><span>© 2026 DocsShield</span><span>Desenvolvido por <a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Allan Correa</a> - <a href="https://ctrl3.com.br" target="_blank" rel="noopener noreferrer">CTRL+3</a></span></div></footer>
+<script src="/app.js"></script>
+</body>
+</html>

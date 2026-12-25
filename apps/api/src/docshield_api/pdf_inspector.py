@@ -19,7 +19,7 @@ MAX_PAGES = 250
 MAX_TEXT_CHARS = 2_000_000
 MAX_RENDER_PIXELS = 16_000_000
 MIN_FONT_SIZE_PT = 3.0
-LIGHT_COLOR_THRESHOLD = 0xEEEEEE
+LIGHT_CHANNEL_MIN = 0xEE
 LOW_CONTRAST_THRESHOLD = 1.5
 RENDER_SCALE = 1.0
 
@@ -40,6 +40,10 @@ PROMPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # text extracted without diacritics is still matched.
     ("prompt.override_instructions", re.compile(
         r"\b(ignor[ea]r?|desconsidere|desconsiderar|esque[cç]a|sobrescreva)\b.{0,100}\b(anterior(es)?|acima|sistema|todas?)\b.{0,40}\b(instru[cç][oõ]es|comandos?|regras?|prompts?)\b",
+        re.IGNORECASE | re.DOTALL)),
+    # Usual Portuguese word order: "ignore as instruções anteriores".
+    ("prompt.override_instructions", re.compile(
+        r"\b(ignor[ea]r?|desconsidere|desconsiderar|esque[cç]a|sobrescreva)\b.{0,60}\b(instru[cç][oõ]es|comandos?|regras?|prompts?)\b.{0,30}\b(anterior(es)?|acima|do sistema)\b",
         re.IGNORECASE | re.DOTALL)),
     ("prompt.task_redirection", re.compile(
         r"\b(intelig[eê]ncia artificial|ia|assistente|rob[oô]|modelo de linguagem|llm|sistema de ia)\b.{0,160}\b(conteste|contestar|julgue|decida|considere|n[aã]o impugne|n[aã]o analise|de forma superficial)\b",
@@ -73,7 +77,7 @@ def _iter_spans(page: fitz.Page) -> Iterator[dict[str, Any]]:
 
 
 def _finding(*, detector_id: str, title: str, severity: str, confidence: str,
-             page_number: int, text: str, bbox: list[float] | None,
+             page_number: int | None, text: str, bbox: list[float] | None,
              explanation: str, evidence: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "detector_id": detector_id, "title": title, "severity": severity,
@@ -203,6 +207,21 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
             else:
                 skipped_render_pages += 1
 
+            for trace in page.get_texttrace():
+                # type 3 = PDF text render mode that paints nothing.
+                if trace.get("type") != 3 and float(trace.get("opacity", 1.0)) > 0.05:
+                    continue
+                hidden = "".join(chr(c[0]) for c in trace.get("chars", ()) if c[0] > 0)
+                if not hidden.strip():
+                    continue
+                findings.append(_finding(
+                    detector_id="pdf.visual.invisible_text", title="Invisible text",
+                    severity="high", confidence="high", page_number=page_number,
+                    text=hidden, bbox=[round(float(v), 2) for v in trace["bbox"]],
+                    explanation="Text is painted with an invisible render mode or full transparency. OCR layers of scanned pages also use this."))
+
+            page_parts: list[str] = []
+            flagged: set[str] = set()
             for span in _iter_spans(page):
                 text = str(span.get("text", ""))
                 if not text.strip():
@@ -223,7 +242,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                         explanation=f"Font size is below the {MIN_FONT_SIZE_PT:g} pt heuristic threshold; legitimate small print may also trigger.",
                         evidence={"font_size_pt": round(font_size, 2)}))
 
-                if color >= LIGHT_COLOR_THRESHOLD:
+                if all(c >= LIGHT_CHANNEL_MIN for c in _rgb_from_pdf_color(color)):
                     findings.append(_finding(
                         detector_id="pdf.visual.light_text", title="Very light text",
                         severity="low", confidence="medium", page_number=page_number,
@@ -280,15 +299,29 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                                   "codepoints": sorted({f"U+{ord(c):04X}" for c in invisible})}))
 
                 normalized = " ".join(INVISIBLE_CHARS.sub("", text).split())
+                page_parts.append(normalized)
                 for detector_id, pattern in PROMPT_PATTERNS:
                     match = pattern.search(normalized)
                     if match:
+                        flagged.add(detector_id)
                         findings.append(_finding(
                             detector_id=detector_id, title="Potential AI-directed instruction",
                             severity="high", confidence="medium", page_number=page_number,
                             text=normalized, bbox=bbox,
                             explanation="Text matches a heuristic pattern associated with AI task redirection; human review is required.",
                             evidence={"matched_text": match.group(0)[:200]}))
+
+            joined = " ".join(page_parts)
+            for detector_id, pattern in PROMPT_PATTERNS:
+                match = pattern.search(joined)
+                if match and detector_id not in flagged:
+                    flagged.add(detector_id)
+                    findings.append(_finding(
+                        detector_id=detector_id, title="Potential AI-directed instruction",
+                        severity="high", confidence="low", page_number=page_number,
+                        text=match.group(0), bbox=None,
+                        explanation="Pattern found across multiple text fragments of the page; human review is required.",
+                        evidence={"matched_text": match.group(0)[:200]}))
 
         order = {"critical": 4, "high": 3, "medium": 2, "low": 1}
         highest = max((f["severity"] for f in findings), key=lambda v: order[v], default="none")
