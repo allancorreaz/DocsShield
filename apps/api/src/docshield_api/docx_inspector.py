@@ -129,7 +129,7 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
     except zipfile.BadZipFile as exc:
         raise PDFInspectionError("The file is not a valid DOCX package.") from exc
     if "word/document.xml" not in names:
-        raise PDFInspectionError("Only PDF and DOCX files are supported.")
+        raise PDFInspectionError("Only Unsupported file type.")
     if sum(info.file_size for info in archive.infolist()) > MAX_UNCOMPRESSED:
         raise PDFInspectionError("The DOCX expands beyond the inspection limit.")
 

@@ -36,3 +36,7 @@ The project is in pre-alpha. Version tags and GitHub releases will be created on
 - Local background color is estimated from a narrow pixel ring; complex backgrounds and transparency still require additional analysis.
 - OCR, rendered-page correlation, transparency inspection, and comprehensive PDF object forensics are not implemented.
 - DOCX analysis, isolated workers, persistent storage, authentication, and web UI remain planned.
+
+## 0.4.0
+
+- PowerPoint, Excel, HTML e texto; texto colado; prévia de páginas com marcação; lista de links; orientação por alerta; metadados, anotações, formulários e estilos.

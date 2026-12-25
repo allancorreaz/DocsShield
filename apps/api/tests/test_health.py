@@ -13,5 +13,5 @@ def test_health_endpoint_returns_ok() -> None:
     assert response.json() == {
         "status": "ok",
         "service": "docshield-api",
-        "version": "0.3.0",
+        "version": "0.4.0",
     }

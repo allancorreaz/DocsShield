@@ -8,7 +8,13 @@ const RULES = {
   'embedded_file': 'Arquivo anexado dentro do PDF',
   'data_exfiltration': 'Pedido para revelar segredos', 'task_redirection': 'Instrução dirigida a uma IA',
 };
-const SOURCE = { metadata: 'metadados', annotation: 'anotação', form_field: 'campo de formulário', image_alt_text: 'texto alternativo de imagem' };
+const SOURCE = { hidden_element: 'elemento escondido', comment: 'comentário', visible_text: 'texto', slide: 'slide', hidden_slide: 'slide oculto', speaker_notes: 'anotações do orador', hidden_cell: 'célula oculta', hidden_sheet: 'planilha oculta', cell: 'célula', metadata: 'metadados', annotation: 'anotação', form_field: 'campo de formulário', image_alt_text: 'texto alternativo de imagem' };
+const EXT = /\.(pdf|docx|pptx|xlsx|txt|md|markdown|csv|html|htm)$/i;
+const ADVICE = [
+  [/override_instructions|role_manipulation|data_exfiltration|task_redirection/, 'Não envie este arquivo para uma IA como está. Apague o trecho ou use o texto visível, e pergunte a quem enviou por que ele está ali.'],
+  [/embedded_file/, 'Não abra o anexo sem saber a origem. Ele não foi analisado.'],
+  [/invisible|light_text|low_contrast|hidden_text|off_page|tiny_text/, 'Abra o original e selecione tudo (Ctrl+A) perto deste ponto. Se você não reconhece o trecho, remova antes de usar.'],
+];
 const LEVEL = { high: 'alta', medium: 'média', low: 'baixa' };
 let file = null, report = null;
 
@@ -17,9 +23,9 @@ const box = (cls, title, text) => { const n = el('article', `finding ${cls}`); n
 
 function pick(f) {
   report = null; $('save').hidden = true;
-  const bad = !f ? '' : !/\.(pdf|docx)$/i.test(f.name) ? 'Envie um arquivo PDF ou DOCX.' : f.size > MAX ? 'O arquivo passa de 4 MB.' : '';
+  const bad = !f ? '' : !EXT.test(f.name) ? 'Formato não aceito. Use PDF, Word, PowerPoint, Excel, HTML ou texto.' : f.size > MAX ? 'O arquivo passa de 4 MB.' : '';
   file = bad ? null : f || null;
-  $('name').textContent = file ? file.name : 'Arraste um PDF ou DOCX ou clique para escolher';
+  $('name').textContent = file ? file.name : 'Arraste um arquivo ou clique para escolher';
   $('go').disabled = !file;
   $('out').replaceChildren(bad ? box('high', 'Arquivo não aceito', bad) : el('p', 'note', file ? 'Pronto para analisar.' : 'Nenhum documento analisado.'));
 }
@@ -37,7 +43,19 @@ function show(data) {
     if (f.evidence && f.evidence.source) item.append(el('span', 'tag', SOURCE[f.evidence.source] || f.evidence.source));
     const key = Object.keys(RULES).find((k) => f.detector_id.endsWith(k));
     item.append(el('h3', '', RULES[key] || f.title), el('p', 'mono', `"${f.text_excerpt}"`));
+    const advice = ADVICE.find(([rule]) => rule.test(f.detector_id));
+    if (advice) item.append(el('p', '', `O que fazer: ${advice[1]}`));
     out.append(item);
+  }
+  for (const p of data.previews || []) {
+    const card = box('medium', `Página ${p.page}: onde está`, 'As áreas em vermelho têm alerta, mesmo que o texto não apareça.');
+    const img = el('img', 'preview'); img.src = p.image; img.alt = `Página ${p.page} com os trechos marcados`;
+    card.append(img); out.append(card);
+  }
+  if ((data.links || []).length) {
+    const card = box('medium', `${data.links.length} link(s) no documento`, 'Confira os endereços. Eles aparecem como texto para você não abrir sem querer.');
+    for (const link of data.links) card.append(el('p', 'mono', link));
+    out.append(card);
   }
   if (data.clean_text) {
     const card = box('ok', 'Texto visível para enviar à IA', 'Sem os trechos apontados. Leia antes de usar: a limpeza não é garantia.');
@@ -70,6 +88,13 @@ $('go').addEventListener('click', async () => {
   } catch (err) {
     $('out').replaceChildren(box('high', 'Não foi possível analisar', err.message));
   } finally { $('go').disabled = !file; }
+});
+
+$('paste').addEventListener('click', () => {
+  const text = $('text').value;
+  if (!text.trim()) return;
+  pick(new File([text], 'texto-colado.txt', { type: 'text/plain' }));
+  $('go').click();
 });
 
 $('sample').addEventListener('click', async () => {
