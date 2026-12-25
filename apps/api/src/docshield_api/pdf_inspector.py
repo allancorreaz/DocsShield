@@ -17,6 +17,7 @@ import fitz
 
 MAX_PAGES = 250
 MAX_TEXT_CHARS = 2_000_000
+MAX_CLEAN_CHARS = 200_000
 MAX_RENDER_PIXELS = 16_000_000
 MIN_FONT_SIZE_PT = 3.0
 LIGHT_CHANNEL_MIN = 0xEE
@@ -85,6 +86,58 @@ def _finding(*, detector_id: str, title: str, severity: str, confidence: str,
         "text_excerpt": text[:300], "bbox": bbox,
         "explanation": explanation, "evidence": evidence or {},
     }
+
+
+def match_findings(text: str, prefix: str, page_number: int | None, source: str) -> list[dict[str, Any]]:
+    """Run the text rules on content that is not part of the visible body."""
+    invisible = INVISIBLE_CHARS.findall(text)
+    normalized = " ".join(INVISIBLE_CHARS.sub("", text).split())
+    found = []
+    if len(invisible) >= INVISIBLE_MIN_COUNT:
+        found.append(_finding(
+            detector_id=f"{prefix}.unicode.invisible_characters", title="Invisible Unicode characters",
+            severity="medium", confidence="medium", page_number=page_number, text=normalized, bbox=None,
+            explanation="Zero-width, bidi-control or tag characters found.",
+            evidence={"source": source, "count": len(invisible)}))
+    for detector_id, pattern in PROMPT_PATTERNS:
+        match = pattern.search(normalized)
+        if match:
+            found.append(_finding(
+                detector_id=detector_id, title="Potential AI-directed instruction",
+                severity="high", confidence="medium", page_number=page_number, text=normalized, bbox=None,
+                explanation="Text matches a heuristic pattern; human review is required.",
+                evidence={"source": source, "matched_text": match.group(0)[:200]}))
+    return found
+
+
+def _is_suspect(span_findings: list[dict[str, Any]], bbox: list[float],
+                unseen: list[list[float]]) -> bool:
+    """True when a span is hidden in some way and must stay out of the clean text."""
+    if span_findings:
+        return True
+    x, y = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in unseen)
+
+
+def _extras(document: fitz.Document) -> list[dict[str, Any]]:
+    """Metadata, annotations, form fields and attachments also reach text extractors."""
+    found: list[dict[str, Any]] = []
+    for key, value in (document.metadata or {}).items():
+        if value and key in ("title", "author", "subject", "keywords", "creator", "producer"):
+            found += match_findings(str(value), "pdf.metadata", None, "metadata")
+    for index, page in enumerate(document):
+        for annot in page.annots() or []:
+            info = annot.info or {}
+            text = " ".join(str(info.get(k) or "") for k in ("content", "subject"))
+            found += match_findings(text, "pdf.annotation", index + 1, "annotation")
+        for widget in page.widgets() or []:
+            found += match_findings(str(widget.field_value or ""), "pdf.form", index + 1, "form_field")
+    for name in document.embfile_names():
+        found.append(_finding(
+            detector_id="pdf.embedded_file", title="Embedded file", severity="medium",
+            confidence="high", page_number=None, text=name, bbox=None,
+            explanation="The PDF carries an attached file, which is not analyzed."))
+    return found
 
 
 def _srgb_channel(value: float) -> float:
@@ -178,6 +231,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
     extracted_chars = 0
     rendered_pages = 0
     skipped_render_pages = 0
+    clean_lines: list[str] = []
 
     try:
         document = fitz.open(stream=data, filetype="pdf")
@@ -207,6 +261,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
             else:
                 skipped_render_pages += 1
 
+            unseen: list[list[float]] = []
             for trace in page.get_texttrace():
                 # type 3 = PDF text render mode that paints nothing.
                 if trace.get("type") != 3 and float(trace.get("opacity", 1.0)) > 0.05:
@@ -214,6 +269,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                 hidden = "".join(chr(c[0]) for c in trace.get("chars", ()) if c[0] > 0)
                 if not hidden.strip():
                     continue
+                unseen.append(list(trace["bbox"]))
                 findings.append(_finding(
                     detector_id="pdf.visual.invisible_text", title="Invisible text",
                     severity="high", confidence="high", page_number=page_number,
@@ -230,6 +286,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                 if extracted_chars > MAX_TEXT_CHARS:
                     raise PDFInspectionError("Extracted text exceeds the configured limit.")
 
+                before = len(findings)
                 raw_bbox = span.get("bbox")
                 bbox = [round(float(v), 2) for v in raw_bbox] if raw_bbox else None
                 font_size = float(span.get("size", 0.0))
@@ -287,6 +344,9 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                                     },
                                 ))
 
+                if bbox and not _is_suspect(findings[before:], bbox, unseen):
+                    clean_lines.append(INVISIBLE_CHARS.sub("", text))
+
                 invisible = INVISIBLE_CHARS.findall(text)
                 if len(invisible) >= INVISIBLE_MIN_COUNT:
                     findings.append(_finding(
@@ -323,6 +383,11 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                         explanation="Pattern found across multiple text fragments of the page; human review is required.",
                         evidence={"matched_text": match.group(0)[:200]}))
 
+        findings += _extras(document)
+        clean = "\n".join(
+            line for line in clean_lines
+            if not any(pattern.search(line) for _, pattern in PROMPT_PATTERNS))
+
         order = {"critical": 4, "high": 3, "medium": 2, "low": 1}
         highest = max((f["severity"] for f in findings), key=lambda v: order[v], default="none")
         return {
@@ -334,7 +399,9 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                 "extracted_characters": extracted_chars,
             },
             "findings": findings,
+            "clean_text": clean[:MAX_CLEAN_CHARS],
             "coverage": {
+                "metadata_annotations_forms": True,
                 "text_spans": True,
                 "font_color_heuristic": True,
                 "font_size_heuristic": True,
@@ -351,7 +418,7 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                 "Background color is estimated from a narrow pixel ring and may be inaccurate near images, gradients, borders, or overlapping elements.",
                 "The contrast heuristic does not fully analyze transparency, blend modes, clipping paths, or text rendering modes.",
                 "Pattern matching can produce false positives and false negatives.",
-                "OCR, comprehensive PDF object analysis, and embedded-file inspection are not implemented.",
+                "OCR, comprehensive PDF object analysis, and the content of attached files are not analyzed.",
                 "No findings does not certify that a document is safe.",
             ],
         }

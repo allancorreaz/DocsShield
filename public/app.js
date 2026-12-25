@@ -5,8 +5,10 @@ const RULES = {
   'visual.invisible_text': 'Texto invisível', 'geometry.tiny_text': 'Fonte minúscula', 'geometry.off_page_text': 'Texto fora da página',
   'unicode.invisible_characters': 'Caracteres invisíveis', 'hidden_text': 'Texto marcado como oculto',
   'override_instructions': 'Instrução para ignorar regras', 'role_manipulation': 'Tentativa de mudar o papel da IA',
+  'embedded_file': 'Arquivo anexado dentro do PDF',
   'data_exfiltration': 'Pedido para revelar segredos', 'task_redirection': 'Instrução dirigida a uma IA',
 };
+const SOURCE = { metadata: 'metadados', annotation: 'anotação', form_field: 'campo de formulário', image_alt_text: 'texto alternativo de imagem' };
 const LEVEL = { high: 'alta', medium: 'média', low: 'baixa' };
 let file = null, report = null;
 
@@ -32,9 +34,19 @@ function show(data) {
     const item = el('article', `finding ${f.severity}`);
     item.append(el('span', 'tag', `gravidade ${LEVEL[f.severity] || f.severity}`));
     if (f.page) item.append(el('span', 'tag', `página ${f.page}`));
+    if (f.evidence && f.evidence.source) item.append(el('span', 'tag', SOURCE[f.evidence.source] || f.evidence.source));
     const key = Object.keys(RULES).find((k) => f.detector_id.endsWith(k));
     item.append(el('h3', '', RULES[key] || f.title), el('p', 'mono', `"${f.text_excerpt}"`));
     out.append(item);
+  }
+  if (data.clean_text) {
+    const card = box('ok', 'Texto visível para enviar à IA', 'Sem os trechos apontados. Leia antes de usar: a limpeza não é garantia.');
+    const copy = el('button', 'btn ghost', 'Copiar texto visível');
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(data.clean_text); copy.textContent = 'Copiado'; }
+      catch { const area = el('textarea'); area.value = data.clean_text; area.rows = 8; area.style.width = '100%'; card.append(area); area.select(); }
+    });
+    card.append(copy); out.append(card);
   }
   if (n > 200) out.append(el('p', 'note', `Mostrando 200 de ${n}. Baixe o relatório para ver todos.`));
 }
@@ -58,6 +70,12 @@ $('go').addEventListener('click', async () => {
   } catch (err) {
     $('out').replaceChildren(box('high', 'Não foi possível analisar', err.message));
   } finally { $('go').disabled = !file; }
+});
+
+$('sample').addEventListener('click', async () => {
+  const res = await fetch('/exemplo-contrato.pdf');
+  pick(new File([await res.blob()], 'exemplo-contrato.pdf', { type: 'application/pdf' }));
+  $('go').click();
 });
 
 $('save').addEventListener('click', () => {

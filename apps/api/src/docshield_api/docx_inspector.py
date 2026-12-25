@@ -13,9 +13,11 @@ from xml.etree import ElementTree
 from docshield_api.pdf_inspector import (
     INVISIBLE_CHARS,
     INVISIBLE_MIN_COUNT,
+    MAX_CLEAN_CHARS,
     PROMPT_PATTERNS,
     PDFInspectionError,
     _finding,
+    match_findings,
 )
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -33,10 +35,67 @@ def _is_light(value: str | None) -> bool:
     return all(int(value[i:i + 2], 16) >= 0xEE for i in (0, 2, 4))
 
 
-def _run_findings(run: ElementTree.Element, text: str, part: str) -> list[dict[str, Any]]:
-    props = run.find(f"{W}rPr")
-    if props is None:
-        return []
+PROPS = ("vanish", "color", "sz", "shd", "highlight")
+A_DOCPR = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr"
+
+
+def _props(rpr: ElementTree.Element | None) -> dict[str, ElementTree.Element]:
+    if rpr is None:
+        return {}
+    return {name: node for name in PROPS if (node := rpr.find(f"{W}{name}")) is not None}
+
+
+def _xml(archive: zipfile.ZipFile, part: str) -> ElementTree.Element:
+    raw = archive.read(part)
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise PDFInspectionError("The DOCX contains a forbidden XML declaration.")
+    try:
+        return ElementTree.fromstring(raw)
+    except ElementTree.ParseError as exc:
+        raise PDFInspectionError("The DOCX XML could not be parsed.") from exc
+
+
+class _Styles:
+    """Resolves formatting inherited from document defaults and styles."""
+
+    def __init__(self, root: ElementTree.Element | None) -> None:
+        self.styles: dict[str, ElementTree.Element] = {}
+        self.defaults: dict[str, ElementTree.Element] = {}
+        self.default_paragraph = ""
+        if root is None:
+            return
+        self.defaults = _props(root.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr"))
+        for style in root.findall(f"{W}style"):
+            self.styles[style.get(f"{W}styleId", "")] = style
+            if style.get(f"{W}type") == "paragraph" and style.get(f"{W}default") in ("1", "true"):
+                self.default_paragraph = style.get(f"{W}styleId", "")
+
+    def chain(self, style_id: str) -> dict[str, ElementTree.Element]:
+        found: list[ElementTree.Element] = []
+        seen: set[str] = set()
+        while style_id in self.styles and style_id not in seen:
+            seen.add(style_id)
+            found.append(self.styles[style_id])
+            parent = self.styles[style_id].find(f"{W}basedOn")
+            style_id = parent.get(f"{W}val", "") if parent is not None else ""
+        merged: dict[str, ElementTree.Element] = {}
+        for style in reversed(found):
+            merged.update(_props(style.find(f"{W}rPr")))
+        return merged
+
+    def effective(self, paragraph: ElementTree.Element, run: ElementTree.Element) -> dict:
+        p_style = paragraph.find(f"{W}pPr/{W}pStyle")
+        r_style = run.find(f"{W}rPr/{W}rStyle")
+        merged = dict(self.defaults)
+        merged.update(self.chain(p_style.get(f"{W}val", "") if p_style is not None
+                                 else self.default_paragraph))
+        if r_style is not None:
+            merged.update(self.chain(r_style.get(f"{W}val", "")))
+        merged.update(_props(run.find(f"{W}rPr")))
+        return merged
+
+
+def _run_findings(props: dict, text: str, part: str) -> list[dict[str, Any]]:
     found = []
 
     def add(detector_id: str, title: str, severity: str, explanation: str) -> None:
@@ -45,14 +104,16 @@ def _run_findings(run: ElementTree.Element, text: str, part: str) -> list[dict[s
             page_number=None, text=text, bbox=None, explanation=explanation,
             evidence={"part": part}))
 
-    vanish = props.find(f"{W}vanish")
+    vanish = props.get("vanish")
     if vanish is not None and not _off(vanish):
-        add("docx.hidden_text", "Hidden text", "high", "Run is marked as hidden in Word.")
-    color = props.find(f"{W}color")
-    shaded = props.find(f"{W}shd") is not None or props.find(f"{W}highlight") is not None
+        add("docx.hidden_text", "Hidden text", "high", "Text is marked as hidden in Word.")
+    color = props.get("color")
+    shade = props.get("shd")
+    shaded = "highlight" in props or (
+        shade is not None and shade.get(f"{W}fill", "auto") not in ("auto", "FFFFFF"))
     if color is not None and not shaded and _is_light(color.get(f"{W}val")):
         add("docx.visual.light_text", "Very light text", "medium", "Text color is close to white.")
-    size = props.find(f"{W}sz")
+    size = props.get("sz")
     if size is not None:
         value = size.get(f"{W}val", "")
         if value.isdigit() and int(value) < 6:
@@ -73,27 +134,38 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         raise PDFInspectionError("The DOCX expands beyond the inspection limit.")
 
     findings: list[dict[str, Any]] = []
+    clean: list[str] = []
     extracted = 0
+    styles = _Styles(_xml(archive, "word/styles.xml") if "word/styles.xml" in names else None)
+    for part in ("docProps/core.xml", "docProps/custom.xml"):
+        if part in names:
+            for node in _xml(archive, part).iter():
+                if node.text and node.text.strip():
+                    findings += match_findings(node.text, "docx.metadata", None, "metadata")
     for part in sorted(n for n in names if TEXT_PARTS.match(n)):
-        raw = archive.read(part)
-        if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-            raise PDFInspectionError("The DOCX contains a forbidden XML declaration.")
-        try:
-            root = ElementTree.fromstring(raw)
-        except ElementTree.ParseError as exc:
-            raise PDFInspectionError("The DOCX XML could not be parsed.") from exc
+        root = _xml(archive, part)
+        for drawing in root.iter(A_DOCPR):
+            alt = f"{drawing.get('title', '')} {drawing.get('descr', '')}"
+            findings += match_findings(alt, "docx.alt_text", None, "image_alt_text")
 
         for paragraph in root.iter(f"{W}p"):
             pieces = []
+            visible = []
             for run in paragraph.iter(f"{W}r"):
                 text = "".join(
                     t.text or "" for t in run if t.tag in (f"{W}t", f"{W}delText"))
                 if not text:
                     continue
                 pieces.append(text)
-                if text.strip():
-                    findings.extend(_run_findings(run, text, part))
+                hidden = _run_findings(styles.effective(paragraph, run), text, part) if text.strip() else []
+                findings.extend(hidden)
+                if not hidden and run.find(f"{W}delText") is None:
+                    visible.append(text)
             joined = "".join(pieces)
+            line = INVISIBLE_CHARS.sub("", "".join(visible))
+            if (part == "word/document.xml" and line.strip()
+                    and not any(pattern.search(line) for _, pattern in PROMPT_PATTERNS)):
+                clean.append(line)
             extracted += len(joined)
             invisible = INVISIBLE_CHARS.findall(joined)
             if len(invisible) >= INVISIBLE_MIN_COUNT:
@@ -123,10 +195,11 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         "summary": {"findings_count": len(findings), "highest_severity": highest,
                     "extracted_characters": extracted},
         "findings": findings,
+        "clean_text": "\n".join(clean)[:MAX_CLEAN_CHARS],
         "coverage": {"text_runs": True, "comments_and_revisions": True,
-                     "style_inheritance": False, "ocr": False},
+                     "style_inheritance": True, "metadata_and_alt_text": True, "ocr": False},
         "limitations": [
-            "Formatting inherited from styles or themes is not evaluated.",
+            "Theme colors and table styles are not evaluated.",
             "Images, embedded objects and text boxes drawn as pictures are not analyzed.",
             "Pattern matching can produce false positives and false negatives.",
             "No findings does not certify that a document is safe.",
