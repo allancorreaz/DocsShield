@@ -15,7 +15,7 @@ DocsShield is being built as a **defensive inspection layer** between document s
 A web interface (in Portuguese) lives in `public/` and is served together with the API on Vercel
 (`api/index.py`, `vercel.json`). It accepts PDF and DOCX up to 4 MB, using `POST /v1/scans`.
 
-Desenvolvido por [Allan Correa](https://www.contatoallancorrea.com.br) - [CTRL+3](https://ctrl3.com.br)
+Desenvolvido por [Allan Correa](https://www.contatoallancorrea.com.br)
 
 ---
 

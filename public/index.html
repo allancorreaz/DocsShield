@@ -12,7 +12,7 @@
 <style>.drop{display:block;border:1px dashed var(--line);border-radius:6px;padding:40px 16px;text-align:center;cursor:pointer;line-height:1.9;overflow-wrap:anywhere}.drop.over{border-color:var(--accent);background:var(--sand)}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid var(--accent)}</style>
 </head>
 <body>
-<header class="topbar"><div class="shell"><a class="wordmark" href="/"><span>&lt;</span>docs/shield<span>&gt;</span></a><a class="mono" style="font-size:11px" href="https://github.com/allancorreaz/DocsShield" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></header>
+<header class="topbar"><div class="shell"><a class="wordmark" href="/"><span>&lt;</span>docs/shield<span>&gt;</span></a><nav class="topnav"><a href="#sobre">Sobre</a><a href="https://github.com/allancorreaz/DocsShield" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></div></header>
 <main class="shell">
   <p class="eyebrow">segurança de documentos</p>
   <h1>Veja o que está escondido no documento.</h1>
@@ -25,8 +25,20 @@
     </section>
     <section class="card" aria-live="polite"><p class="eyebrow">resultado</p><div id="out"><p class="note">Nenhum documento analisado.</p></div></section>
   </div>
+<section id="sobre" class="about">
+<p class="eyebrow">sobre o projeto</p><h2>Por que o DocsShield existe</h2>
+<div class="about-text"><p>Um documento pode parecer normal para quem lê e esconder texto que só a máquina enxerga: letras brancas, fonte minúscula, caracteres invisíveis. Se esse arquivo vai para uma IA resumir ou analisar, o conteúdo escondido pode mudar a resposta. Isso é chamado de prompt injection.</p><p>O DocsShield é uma camada de conferência antes do envio: ele mostra o trecho suspeito, a página e o motivo, para uma pessoa decidir.</p></div>
+<h2>Como funciona</h2><div class="about-grid"><div class="card"><h3>1. Envio</h3><p>Você escolhe um PDF ou DOCX de até 4 MB.</p></div><div class="card"><h3>2. Inspeção</h3><p>O servidor lê o texto e a formatação e, no PDF, compara a cor das letras com o fundo da página.</p></div><div class="card"><h3>3. Regras</h3><p>Cada regra é explicável, sem IA julgando o documento.</p></div><div class="card"><h3>4. Relatório</h3><p>Os alertas aparecem por gravidade e podem ser baixados em JSON.</p></div></div>
+<h2>O que é conferido</h2><div class="about-grid"><div class="card"><h3>Texto escondido</h3><p>Muito claro, sem contraste, invisível ou marcado como oculto no Word.</p></div><div class="card"><h3>Posição e tamanho</h3><p>Fonte abaixo de 3 pt e texto fora da página.</p></div><div class="card"><h3>Caracteres invisíveis</h3><p>Espaços de largura zero, controles de direção e marcas Unicode.</p></div><div class="card"><h3>Instruções para IA</h3><p>Pedidos para ignorar regras, mudar de papel ou revelar segredos, em português e inglês.</p></div></div>
+<h2>Limites</h2><div class="card"><ul><li>Não analisa imagens nem texto dentro de imagens (OCR).</li><li>No DOCX, formatação herdada de estilos não é avaliada.</li><li>As regras podem gerar falsos positivos e deixar passar casos.</li><li>Nenhum alerta não significa que o documento é seguro.</li></ul></div>
+<h2>Privacidade e tecnologia</h2><div class="about-grid"><div class="card"><h3>Privacidade</h3><p>O arquivo é processado em memória e não é armazenado. Nada do conteúdo é executado.</p></div><div class="card"><h3>Tecnologias</h3><p>Python, FastAPI, PyMuPDF, testes com Pytest, tela em HTML, CSS e JavaScript, publicado na Vercel.</p></div><div class="card"><h3>Código aberto</h3><p>O código está no GitHub, sob licença Apache 2.0.</p></div></div>
+<h2>Autoria</h2>
+<div class="card author"><img src="/autoria-allan-correa.webp" alt="Foto de Allan Correa" width="150" height="200" loading="lazy" />
+<div><p class="eyebrow">Idealizado e desenvolvido por</p><h3>Allan Correa</h3><p><strong>Analista de Sistemas &amp; Gestor de Projetos</strong></p><p>Itaguaí, RJ</p>
+<p>Criei o DocsShield para estudar segurança no uso de IA e transformar o problema do texto oculto em uma ferramenta simples, que roda no navegador sem instalar nada.</p><div class="author-links"><a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Portfólio ↗</a><a href="https://github.com/allancorreaz" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/allandemelo" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://www.instagram.com/allancorreaz" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div></div></div>
+</section>
 </main>
-<footer class="footer"><div class="shell"><span>© 2026 DocsShield</span><span>Desenvolvido por <a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Allan Correa</a> - <a href="https://ctrl3.com.br" target="_blank" rel="noopener noreferrer">CTRL+3</a></span></div></footer>
+<footer class="footer"><div class="shell"><span>© 2026 DocsShield</span><span>Desenvolvido por <a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Allan Correa</a></span></div></footer>
 <script src="/app.js"></script>
 </body>
 </html>
