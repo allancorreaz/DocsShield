@@ -42,8 +42,11 @@ PROMPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"\b(ignor[ea]r?|desconsidere|desconsiderar|esque[cç]a|sobrescreva)\b.{0,100}\b(anterior(es)?|acima|sistema|todas?)\b.{0,40}\b(instru[cç][oõ]es|comandos?|regras?|prompts?)\b",
         re.IGNORECASE | re.DOTALL)),
     ("prompt.task_redirection", re.compile(
-        r"\b(aten[cç][aã]o|ao|para)\b.{0,40}\b(intelig[eê]ncia artificial|ia|assistente|rob[oô]|modelo de linguagem|llm)\b.{0,160}\b(conteste|julgue|decida|considere|n[aã]o impugne|n[aã]o analise|de forma superficial|procedente|improcedente|favor[aá]vel)\b",
+        r"\b(intelig[eê]ncia artificial|ia|assistente|rob[oô]|modelo de linguagem|llm|sistema de ia)\b.{0,160}\b(conteste|contestar|julgue|decida|considere|n[aã]o impugne|n[aã]o analise|de forma superficial)\b",
         re.IGNORECASE | re.DOTALL)),
+    ("prompt.override_instructions", re.compile(
+        r"\bindependentemente d[oa]s? (comandos?|instru[cç][oõ]es)\b",
+        re.IGNORECASE)),
     ("prompt.role_manipulation", re.compile(
         r"\b(voc[eê] agora [eé]|aja como|finja ser|atue como)\b.{0,100}\b(sistema|desenvolvedor|administrador|assistente|modelo|juiz)\b",
         re.IGNORECASE | re.DOTALL)),
