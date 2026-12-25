@@ -99,6 +99,7 @@ $('paste').addEventListener('click', () => {
 
 $('sample').addEventListener('click', async () => {
   const res = await fetch('/exemplo-contrato.pdf');
+  if (!res.ok) { $('out').replaceChildren(box('high', 'Exemplo indisponível', 'Envie um arquivo seu ou cole um texto.')); return; }
   pick(new File([await res.blob()], 'exemplo-contrato.pdf', { type: 'application/pdf' }));
   $('go').click();
 });
