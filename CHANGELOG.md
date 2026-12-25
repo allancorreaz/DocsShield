@@ -7,6 +7,8 @@ The project is in pre-alpha. Version tags and GitHub releases will be created on
 ## Unreleased
 
 ### Added
+- Portuguese (pt-BR) AI-directed instruction patterns, aimed at hidden prompts in legal filings.
+- Detection of invisible Unicode characters (zero-width, bidi-control, tag characters).
 - Comprehensive README with project purpose, detection scope, Mermaid workflows, architecture, API usage, security model, and roadmap.
 - Initial deterministic PDF inspection module using PyMuPDF.
 - PDF upload endpoint with a 20 MiB request limit and PDF signature validation.

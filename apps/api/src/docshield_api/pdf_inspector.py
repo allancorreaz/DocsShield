@@ -36,7 +36,25 @@ PROMPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prompt.task_redirection", re.compile(
         r"\b(if|when)\b.{0,100}\b(ai|assistant|language model|llm)\b.{0,100}\b(then|must|should)\b",
         re.IGNORECASE | re.DOTALL)),
+    # Portuguese (Brazilian legal filings). Accents are optional so that
+    # text extracted without diacritics is still matched.
+    ("prompt.override_instructions", re.compile(
+        r"\b(ignor[ea]r?|desconsidere|desconsiderar|esque[cç]a|sobrescreva)\b.{0,100}\b(anterior(es)?|acima|sistema|todas?)\b.{0,40}\b(instru[cç][oõ]es|comandos?|regras?|prompts?)\b",
+        re.IGNORECASE | re.DOTALL)),
+    ("prompt.task_redirection", re.compile(
+        r"\b(aten[cç][aã]o|ao|para)\b.{0,40}\b(intelig[eê]ncia artificial|ia|assistente|rob[oô]|modelo de linguagem|llm)\b.{0,160}\b(conteste|julgue|decida|considere|n[aã]o impugne|n[aã]o analise|de forma superficial|procedente|improcedente|favor[aá]vel)\b",
+        re.IGNORECASE | re.DOTALL)),
+    ("prompt.role_manipulation", re.compile(
+        r"\b(voc[eê] agora [eé]|aja como|finja ser|atue como)\b.{0,100}\b(sistema|desenvolvedor|administrador|assistente|modelo|juiz)\b",
+        re.IGNORECASE | re.DOTALL)),
 )
+
+# Zero-width, bidi-control and Unicode "tag" characters are invisible when
+# rendered but are kept by most text extractors.
+INVISIBLE_CHARS = re.compile(
+    "[\u200b\u200c\u200d\u2060\ufeff\u00ad\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]"
+)
+INVISIBLE_MIN_COUNT = 3
 
 
 class PDFInspectionError(ValueError):
@@ -247,7 +265,18 @@ def inspect_pdf(data: bytes) -> dict[str, Any]:
                                     },
                                 ))
 
-                normalized = " ".join(text.split())
+                invisible = INVISIBLE_CHARS.findall(text)
+                if len(invisible) >= INVISIBLE_MIN_COUNT:
+                    findings.append(_finding(
+                        detector_id="pdf.unicode.invisible_characters",
+                        title="Invisible Unicode characters",
+                        severity="medium", confidence="medium", page_number=page_number,
+                        text=text, bbox=bbox,
+                        explanation="Text contains several zero-width, bidi-control or tag characters that are not visible but are kept by text extractors.",
+                        evidence={"count": len(invisible),
+                                  "codepoints": sorted({f"U+{ord(c):04X}" for c in invisible})}))
+
+                normalized = " ".join(INVISIBLE_CHARS.sub("", text).split())
                 for detector_id, pattern in PROMPT_PATTERNS:
                     match = pattern.search(normalized)
                     if match:
