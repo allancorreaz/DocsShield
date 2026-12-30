@@ -77,7 +77,8 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
   });
 }
 
-$('go').addEventListener('click', async () => {
+function aceiteOk(){ if($('aceite') && !$('aceite').checked){ $('out').replaceChildren(box('medium','Falta o aceite','Marque a caixa de aceite da política de privacidade e dos termos para analisar.')); $('aceite').focus(); return false; } return true; }
+$('go').addEventListener('click', async () => { if(!aceiteOk()) return;
   $('go').disabled = true; $('out').replaceChildren(el('p', 'note', 'Analisando…'));
   try {
     const body = new FormData(); body.append('file', file);
@@ -90,7 +91,7 @@ $('go').addEventListener('click', async () => {
   } finally { $('go').disabled = !file; }
 });
 
-$('paste').addEventListener('click', () => {
+$('paste').addEventListener('click', () => { if(!aceiteOk()) return;
   const text = $('text').value;
   if (!text.trim()) return;
   pick(new File([text], 'texto-colado.txt', { type: 'text/plain' }));
