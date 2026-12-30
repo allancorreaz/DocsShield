@@ -20,6 +20,7 @@
   <div class="grid">
     <section class="card">
       <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.html,.htm"><strong id="name">Arraste um arquivo ou clique para escolher</strong><br><span class="note">PDF, Word, PowerPoint, Excel, HTML ou texto, até 4 MB</span></label>
+      <label class="note" style="display:block;margin:12px 0"><input type="checkbox" id="aceite"> Li e aceito a <a href="/privacidade.html">política de privacidade</a> e os <a href="/termos.html">termos de uso</a> para enviar o arquivo ou texto à análise.</label>
       <div class="row"><button class="btn" id="go" disabled>Analisar documento</button><button class="btn ghost" id="sample" type="button">Testar com exemplo</button><button class="btn ghost" id="save" hidden>Baixar relatório (JSON)</button></div>
       <p class="note">O arquivo é processado em memória pelo servidor e não é armazenado. Um resultado sem alertas não garante que o documento é seguro: imagens e texto dentro de imagens (OCR) não são analisados.</p>
       <label class="eyebrow" for="text" style="display:block;margin-top:24px">ou cole um texto (e-mail, mensagem, currículo…)</label>
@@ -41,7 +42,8 @@
 <p>Criei o DocsShield para estudar segurança no uso de IA e transformar o problema do texto oculto em uma ferramenta simples, que roda no navegador sem instalar nada.</p><div class="author-links"><a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Portfólio ↗</a><a href="https://github.com/allancorreaz" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://www.linkedin.com/in/allandemelo" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://www.instagram.com/allancorreaz" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div></div></div>
 </section>
 </main>
-<footer class="footer"><div class="shell"><span>© 2026 DocsShield</span><span>Desenvolvido por <a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Allan Correa</a></span></div></footer>
+<footer class="footer"><div class="shell"><span>© 2026 DocsShield</span><span>Desenvolvido por <a href="https://www.contatoallancorrea.com.br" target="_blank" rel="noopener noreferrer">Allan Correa</a></span><span><a href="/privacidade.html">Privacidade</a> · <a href="/termos.html">Termos</a> · <a href="/cookies.html">Cookies</a></span></div></footer>
+<script src="/consent.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
